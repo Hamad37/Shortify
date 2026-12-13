@@ -1,4 +1,5 @@
 import { ChartNoAxesColumn, Clock3, TextCursorInput } from 'lucide-react'
+import { Link } from 'react-router'
 import { ShortenForm } from '../components/ShortenForm'
 
 const features = [
@@ -26,7 +27,7 @@ function PaperPlane() {
   )
 }
 
-export function HomePage() {
+export function HomePage({ signedIn }: { signedIn: boolean }) {
   return (
     <main className="home mx-auto max-w-[856px] px-5 pb-16 sm:px-7">
       <div className="text-center">
@@ -38,7 +39,11 @@ export function HomePage() {
           Turn long URLs into clean, shareable links in seconds.
         </p>
       </div>
-      <ShortenForm />
+      {signedIn ? <ShortenForm /> :
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
+          <Link className="primary" to="/register">Create account</Link>
+          <Link className="font-semibold text-accent hover:underline" to="/login">Sign in</Link>
+        </div>}
       <ul className="mx-auto mt-10 grid max-w-[740px] gap-6 px-2 sm:mt-14 sm:grid-cols-3 sm:gap-9">
         {features.map(({ icon: Icon, name, detail }) => (
           <li key={name} className="flex gap-4 sm:flex-col sm:items-center sm:gap-3 sm:text-center">

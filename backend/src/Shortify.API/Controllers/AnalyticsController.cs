@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Shortify.BLL.DTOs;
@@ -6,6 +7,7 @@ using Shortify.BLL.Services;
 namespace Shortify.API.Controllers;
 
 [ApiController]
+[Authorize]
 [EnableRateLimiting("Management")]
 public sealed class AnalyticsController(IAnalyticsService analytics) : ControllerBase
 {

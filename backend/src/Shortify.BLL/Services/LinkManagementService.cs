@@ -6,10 +6,10 @@ using Shortify.DAL.Entities;
 
 namespace Shortify.BLL.Services;
 
-public sealed class LinkManagementService(AppDbContext db, TimeProvider clock, Uri publicBase)
+public sealed class LinkManagementService(AppDbContext db, CurrentUser user, TimeProvider clock, Uri publicBase)
     : ILinkManagementService
 {
-    private IQueryable<ShortLink> Links => db.ShortLinks.Where(link => link.DeletedAt == null);
+    private IQueryable<ShortLink> Links => db.ShortLinks.Where(link => link.UserId == user.RequiredId && link.DeletedAt == null);
 
     public async Task<LinkPage> ListAsync(LinkQuery query, CancellationToken cancellationToken)
     {

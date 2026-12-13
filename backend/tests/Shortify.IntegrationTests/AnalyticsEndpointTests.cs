@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Shortify.BLL.DTOs;
 using Shortify.DAL.Entities;
 
@@ -10,13 +11,14 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task Overview_and_details_count_only_eligible_requests_in_each_utc_range()
     {
-        using var client = Client();
+        using var client = await Client();
         await using var db = database.CreateContext();
         clock.Now = new DateTimeOffset(2032, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        var owner = await db.Users.SingleAsync(user => user.Email == Email);
         var midnight = clock.Now.AddHours(-12);
         ShortLink Seed(string suffix, params DateTimeOffset[] timestamps)
         {
-            var row = new ShortLink { OriginalUrl = destination, ShortCode = alias + suffix,
+            var row = new ShortLink { UserId = owner.Id, OriginalUrl = destination, ShortCode = alias + suffix,
                 CreatedAt = midnight.AddDays(-100) };
             foreach (var timestamp in timestamps)
                 row.ClickEvents.Add(new ClickEvent { ClickedAt = timestamp });

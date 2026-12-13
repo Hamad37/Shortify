@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Shortify.BLL.DTOs;
@@ -6,6 +7,7 @@ using Shortify.BLL.Services;
 namespace Shortify.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/links")]
 [EnableRateLimiting("Management")]
 public sealed class LinksController(ILinkService links, ILinkManagementService management) : ControllerBase

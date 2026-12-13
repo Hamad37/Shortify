@@ -10,6 +10,7 @@ namespace Shortify.BLL.Services;
 
 public sealed class LinkService(
     AppDbContext db,
+    CurrentUser user,
     IShortCodeGenerator generator,
     TimeProvider clock,
     Uri publicBase,
@@ -30,6 +31,7 @@ public sealed class LinkService(
 
             var link = new ShortLink
             {
+                UserId = user.RequiredId,
                 ShortCode = code,
                 OriginalUrl = request.OriginalUrl!,
                 Title = request.Title,

@@ -15,7 +15,7 @@ export function Field({ label, name, icon, error, action, ...input }: FieldProps
       <div className={`field ${error ? 'invalid' : ''}`}>
         {icon}
         <input {...input} id={name} name={name} aria-invalid={!!error}
-          aria-describedby={error ? name + '-error' : undefined} />
+          aria-describedby={error ? name + '-error' : input['aria-describedby']} />
         {action}
       </div>
       {error && <p className="error mt-2" id={name + '-error'} role="alert">{error}</p>}

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Shortify.DAL.Entities;
@@ -17,7 +18,9 @@ internal sealed class ShortLinkConfiguration : IEntityTypeConfiguration<ShortLin
         builder.Property(link => link.ShortCode).IsRequired().HasMaxLength(30)
             .IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
         builder.HasIndex(link => link.ShortCode).IsUnique();
-        builder.HasIndex(link => new { link.CreatedAt, link.Id });
+        builder.HasOne<IdentityUser>().WithMany().HasForeignKey(link => link.UserId)
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(link => new { link.UserId, link.CreatedAt, link.Id });
 
         builder.Property(link => link.IsCustomAlias).HasDefaultValue(false);
         builder.Property(link => link.IsActive).HasDefaultValue(true);

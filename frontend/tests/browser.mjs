@@ -3,12 +3,17 @@ import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { localServer } from '../vite.config.ts'
 
-const api = 'http://127.0.0.1:5088'
-const site = 'http://127.0.0.1:5178'
+const api = 'https://localhost:7088'
+const site = 'https://localhost:5178'
 const alias = 'QA-' + crypto.randomUUID().slice(0, 12)
+const email = alias + '@example.test'
+const password = crypto.randomUUID() + 'Az1!'
 const destination = site + '/?test=' + alias
 const server = spawn('dotnet', ['Shortify.API.dll', '--urls', api, '--PublicBaseUrl', api,
+  // Multiple dashboard sessions run inside one minute. Integration tests check the independent quotas.
+  '--RateLimiting:Management', '120',
   '--ConnectionStrings:Shortify', 'Server=localhost;Database=Shortify_Tests;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'],
 { cwd: '../backend/src/Shortify.API/bin/Debug/net10.0', windowsHide: true })
 let browser, web
@@ -26,9 +31,8 @@ try {
       }
     })
   })
-  web = await preview({ configFile: false, preview: {
-    host: '127.0.0.1', port: 5178, strictPort: true, proxy: { '/api': api, '/health': api },
-  } })
+  const config = localServer(5178, api)
+  web = await preview({ configFile: false, preview: config })
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' })
   const page = await browser.newPage({ colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
   page.setDefaultTimeout(7000)
@@ -54,7 +58,22 @@ try {
     console.log(name, 'passed both themes and three widths')
   }
 
-  await page.goto(site)
+  async function authenticate(action, address = email, secret = password) {
+    await button(action).waitFor()
+    await page.getByLabel('Email address').fill(address)
+    await page.getByLabel('Password', { exact: true }).fill(secret)
+    await button(action).click()
+  }
+
+  await page.goto(site + '/dashboard')
+  await page.waitForURL(site + '/login')
+  await themes('login')
+  await page.goto(site + '/register')
+  await themes('register')
+  await authenticate('Create account')
+  await button('Shorten URL').waitFor()
+  const cookie = (await page.context().cookies()).find(item => item.name === '__Host-Shortify')
+  assert.ok(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Strict')
   await themes('home')
   await button('Shorten URL').click()
   await see('Enter a URL to shorten.')
@@ -66,6 +85,11 @@ try {
   await button('Shorten URL').click()
   await button('Copy link').click()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), api + '/' + alias)
+  async function checkMissing() {
+    const tab = await browser.newPage()
+    assert.equal((await tab.goto(api + '/' + alias)).status(), 404)
+    await tab.close()
+  }
   const popup = page.waitForEvent('popup')
   await page.getByRole('link', { name: api + '/' + alias }).click()
   const redirected = await popup
@@ -73,6 +97,17 @@ try {
   await redirected.close()
   await button('Shorten URL').click()
   await see('That alias is taken. Try a different one.')
+
+  await button('Sign out').click()
+  await see('Welcome back')
+  const guest = await browser.newPage()
+  await guest.goto(api + '/' + alias)
+  await guest.waitForURL(destination)
+  await guest.close()
+  await authenticate('Sign in', email, password + '!')
+  await page.getByRole('alert').waitFor()
+  await authenticate('Sign in')
+  await button('Shorten URL').waitFor()
 
   const overview = '**/api/analytics/overview?days=7'
   await page.route(overview, async route => {
@@ -86,7 +121,7 @@ try {
   await page.locator('.recharts-surface').first().waitFor()
   await themes('dashboard')
   await choose('Analytics date range', '30')
-  await page.getByRole('link', { name: 'Analytics for ' + alias + ', 1 clicks' }).click()
+  await page.getByRole('link', { name: 'Analytics for ' + alias + ', 2 clicks' }).click()
   await see('Lifetime clicks')
   assert.equal(await page.getByLabel('Analytics date range').inputValue(), '30')
   await choose('Analytics date range', '90')
@@ -107,7 +142,7 @@ try {
   await see('Edited QA')
   await button('Disable ' + alias).click()
   await button('Enable ' + alias).waitFor()
-  assert.equal((await page.request.get(api + '/' + alias)).status(), 404)
+  await checkMissing()
   await page.getByRole('button', { name: /^Disabled/ }).click()
   await button('Enable ' + alias).click()
   await see('No matching links')
@@ -121,12 +156,18 @@ try {
   await see('Link deleted')
   await see('No links yet')
   await see('No clicks in this period')
-  assert.equal((await page.request.get(api + '/' + alias)).status(), 404)
+  await checkMissing()
 
-  for (let i = 0; i < 5; i++) {
-    const seed = await page.request.post(api + '/api/links', { data: { originalUrl: destination, title: 'Row ' + i } })
-    assert.equal(seed.status(), 201)
-  }
+  await page.evaluate(async originalUrl => {
+    const { token } = await (await fetch('/api/auth/csrf')).json()
+    for (let i = 0; i < 5; i++) {
+      const seed = await fetch('/api/links', {
+        method: 'POST', headers: { 'X-CSRF-TOKEN': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ originalUrl, title: 'Row ' + i }),
+      })
+      if (seed.status !== 201) throw Error('Failed to create test row: ' + seed.status)
+    }
+  }, destination)
   await button('New link').click()
   await page.getByLabel('Destination URL').fill(destination)
   await button('Shorten URL').click()
@@ -139,6 +180,22 @@ try {
   await see('Row 4')
   await choose('Sort links', 'createdAt-asc')
   await see('Row 0')
+
+  await page.context().clearCookies({ name: '__Host-Shortify' })
+  await button('Refresh analytics').click()
+  await see('Your session expired. Sign in again.')
+  await authenticate('Sign in')
+  await page.waitForURL('**/dashboard*')
+  await see('Row 0')
+  await button('Sign out').click()
+  await see('Welcome back')
+  await page.locator('main').getByRole('link', { name: 'Create account' }).click()
+  await authenticate('Create account', 'second-' + email)
+  await button('Sign out').waitFor()
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await see('No links yet')
+  await see('No clicks in this period')
+  assert.equal(await page.getByText('Row 0').count(), 0)
 
   await page.goto(site + '/missing')
   await see('Page not found')
@@ -160,9 +217,11 @@ try {
   await web?.close()
   if (server.kill()) await once(server, 'exit')
   if (browser) execFileSync('sqlcmd', ['-S', 'localhost', '-E', '-C', '-b', '-d', 'Shortify_Tests', '-Q',
-    `SET XACT_ABORT ON
+    `SET QUOTED_IDENTIFIER ON
+     SET XACT_ABORT ON
      BEGIN TRANSACTION
      DELETE FROM ClickEvents WHERE ShortLinkId IN (SELECT Id FROM ShortLinks WHERE OriginalUrl = '${destination}')
      DELETE FROM ShortLinks WHERE OriginalUrl = '${destination}'
+     DELETE FROM AspNetUsers WHERE Email IN ('${email}', 'second-${email}')
      COMMIT`])
 }

@@ -21,13 +21,34 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     private readonly TestClock clock = new();
     private readonly WebApplicationFactory<Program> factory = new();
 
-    private HttpClient Client(IShortCodeGenerator? generator = null, bool lowLimits = false)
+    private string Email => alias + "@example.test";
+    private readonly string password = Guid.NewGuid().ToString("N") + "Az1!";
+
+    private async Task<HttpClient> Client(IShortCodeGenerator? generator = null, bool lowLimits = false, string? email = null)
+    {
+        var client = AnonymousClient(generator, lowLimits);
+        await SetCsrfAsync(client);
+        var response = await client.PostAsJsonAsync("/api/auth/register", new { email = email ?? Email, password });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await SetCsrfAsync(client);
+        return client;
+    }
+
+    private static async Task SetCsrfAsync(HttpClient client)
+    {
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        var csrf = await client.GetFromJsonAsync<Dictionary<string, string>>("/api/auth/csrf");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf!["token"]);
+    }
+
+    private HttpClient AnonymousClient(IShortCodeGenerator? generator = null, bool lowLimits = false)
     {
         var host = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("PublicBaseUrl", "https://short.test/");
             if (lowLimits)
             {
+                builder.UseSetting("RateLimiting:Authentication", "1");
                 builder.UseSetting("RateLimiting:Management", "1");
                 builder.UseSetting("RateLimiting:Creation", "1");
                 builder.UseSetting("RateLimiting:Redirect", "1");
@@ -35,13 +56,14 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
             builder.ConfigureTestServices(services =>
             {
                 services.AddScoped(_ => database.CreateContext());
+                services.ConfigureApplicationCookie(options => options.TimeProvider = TimeProvider.System);
                 services.AddSingleton<TimeProvider>(clock);
                 if (generator != null)
                     services.AddSingleton(generator);
             });
         });
 
-        return host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        return host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -54,6 +76,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
         string[] targets = [destination, destination + "-updated"];
         await db.ClickEvents.Where(c => targets.Contains(c.ShortLink.OriginalUrl)).ExecuteDeleteAsync();
         await db.ShortLinks.Where(l => targets.Contains(l.OriginalUrl)).ExecuteDeleteAsync();
+        await db.Users.Where(user => user.Email == Email || user.Email == "second-" + Email).ExecuteDeleteAsync();
     }
 
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode expected)
@@ -68,7 +91,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Creation_uses_configured_base_and_each_redirect_records_one_click()
     {
-        using var client = Client();
+        using var client = await Client();
         var response = await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination));
         output.WriteLine($"POST {destination} => {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -93,7 +116,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     public async Task Unicode_destination_has_an_ascii_location_header()
     {
         destination = $"https://bücher.example/{alias}/café";
-        using var client = Client();
+        using var client = await Client();
         var created = await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination, alias));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var redirect = await client.GetAsync("/" + alias);
@@ -104,7 +127,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Malformed_json_returns_a_safe_validation_problem()
     {
-        using var client = Client();
+        using var client = await Client();
         using var body = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
         var response = await client.PostAsync("/api/links", body);
         await AssertProblem(response, HttpStatusCode.BadRequest);
@@ -114,7 +137,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Invalid_requests_return_problems()
     {
-        using var client = Client();
+        using var client = await Client();
         foreach (var request in new[]
         {
             new CreateLinkRequest(null),
@@ -130,7 +153,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Concurrent_alias_claims_have_one_winner_and_case_is_preserved()
     {
-        using var client = Client();
+        using var client = await Client();
         var request = new CreateLinkRequest(destination, alias);
         var responses = await Task.WhenAll(Enumerable.Range(0, 4)
             .Select(_ => client.PostAsJsonAsync("/api/links", request)));
@@ -146,7 +169,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Expiration_is_inclusive_and_failed_redirects_do_not_count()
     {
-        using var client = Client();
+        using var client = await Client();
         var expires = clock.GetUtcNow().AddMinutes(1);
         var response = await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination, alias, expires));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -171,7 +194,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
         var first = "X" + alias[^6..];
         var second = "Y" + alias[^6..];
         var generator = new SequenceGenerator("OpenAPI", first, second);
-        using var client = Client(generator);
+        using var client = await Client(generator);
         var request = new CreateLinkRequest(destination);
         var claim = await client.PostAsJsonAsync("/api/links", request with { CustomAlias = first });
         Assert.Equal(HttpStatusCode.Created, claim.StatusCode);
@@ -188,7 +211,7 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     [Fact]
     public async Task Unexpected_failures_do_not_expose_exception_details()
     {
-        using var client = Client(new SequenceGenerator());
+        using var client = await Client(new SequenceGenerator());
         var response = await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination));
         await AssertProblem(response, HttpStatusCode.InternalServerError);
         Assert.DoesNotContain("private diagnostics", await response.Content.ReadAsStringAsync());

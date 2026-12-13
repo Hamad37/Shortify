@@ -12,7 +12,7 @@ public partial class LinkEndpointTests
     [InlineData("2099-01-01T12:30:00")]
     public async Task Expiration_requires_an_explicit_offset_on_create_and_update(string expiresAt)
     {
-        using var client = Client();
+        using var client = await Client();
         var link = await CreateAsync(client);
         var path = $"/api/links/{link.Id}";
         await AssertProblem(await client.PostAsJsonAsync("/api/links", new { originalUrl = destination, expiresAt }),
@@ -35,7 +35,7 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task List_filters_searches_counts_and_pages_in_stable_order()
     {
-        using var client = Client();
+        using var client = await Client();
         var expired = await CreateAsync(client, "X", clock.Now.AddMinutes(1));
         clock.Now = clock.Now.AddMinutes(2);
         var disabled = await CreateAsync(client, "D");
@@ -72,7 +72,7 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task Patch_preserves_omitted_fields_and_clears_nullable_fields()
     {
-        using var client = Client();
+        using var client = await Client();
         var link = await CreateAsync(client, expires: clock.Now.AddDays(1));
         var path = $"/api/links/{link.Id}";
         var disabled = await client.PatchAsJsonAsync(path, new { isActive = false, title = "Changed" });
@@ -104,7 +104,7 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task Invalid_changes_are_rejected_without_mutation()
     {
-        using var client = Client();
+        using var client = await Client();
         var link = await CreateAsync(client);
         var path = $"/api/links/{link.Id}";
         foreach (var patch in new object[] { new { shortCode = "abc" }, new { customAlias = "abc" },
@@ -118,7 +118,7 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task Soft_delete_hides_link_keeps_history_and_reserves_code()
     {
-        using var client = Client();
+        using var client = await Client();
         var link = await CreateAsync(client);
         var path = $"/api/links/{link.Id}";
         await client.GetAsync("/" + alias);
@@ -137,7 +137,7 @@ public partial class LinkEndpointTests
     [Fact]
     public async Task Policies_have_independent_quotas_and_report_retry_time()
     {
-        using var client = Client(lowLimits: true);
+        using var client = await Client(lowLimits: true);
         var link = await CreateAsync(client);
         (await client.GetAsync("/api/links")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Found, (await client.GetAsync("/" + alias)).StatusCode);

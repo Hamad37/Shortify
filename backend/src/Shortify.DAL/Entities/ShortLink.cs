@@ -3,6 +3,7 @@ namespace Shortify.DAL.Entities;
 public sealed class ShortLink
 {
     public long Id { get; set; }
+    public string? UserId { get; set; }
     public required string OriginalUrl { get; set; }
     public required string ShortCode { get; set; }
     public string? Title { get; set; }

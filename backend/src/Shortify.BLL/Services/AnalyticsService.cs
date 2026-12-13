@@ -9,13 +9,14 @@ public interface IAnalyticsService
     Task<AnalyticsResponse> GetAsync(long? linkId, int days, CancellationToken cancellationToken);
 }
 
-public sealed class AnalyticsService(AppDbContext db, ILinkManagementService management, TimeProvider clock)
+public sealed class AnalyticsService(AppDbContext db, CurrentUser user, ILinkManagementService management, TimeProvider clock)
     : IAnalyticsService
 {
     public async Task<AnalyticsResponse> GetAsync(long? linkId, int days, CancellationToken cancellationToken)
     {
         var window = new AnalyticsWindow(clock.GetUtcNow(), days);
         var clicks = db.ClickEvents.Where(click =>
+            click.ShortLink.UserId == user.RequiredId && click.ShortLink.DeletedAt == null &&
             click.ClickedAt >= window.Start && click.ClickedAt <= window.AsOf);
 
         LinkResponse? link = null;
@@ -23,10 +24,6 @@ public sealed class AnalyticsService(AppDbContext db, ILinkManagementService man
         {
             link = await management.GetAsync(id, cancellationToken);
             clicks = clicks.Where(click => click.ShortLinkId == id);
-        }
-        else
-        {
-            clicks = clicks.Where(click => click.ShortLink.DeletedAt == null);
         }
 
         var counts = await clicks.GroupBy(click => click.ClickedAt.Date)
