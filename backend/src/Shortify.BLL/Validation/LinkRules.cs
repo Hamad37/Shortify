@@ -24,22 +24,54 @@ public static class LinkRules
         uri.Host.Length > 0 && uri.UserInfo.Length == 0 &&
         uri.IsWellFormedOriginalString();
 
-    public static void Validate(CreateLinkRequest request, Uri publicBase, DateTimeOffset now)
+    private static void ValidateUrl(string? url, Uri publicBase)
     {
-        if (!IsHttpUrl(request.OriginalUrl))
+        if (!IsHttpUrl(url))
             throw new ValidationException("Provide an absolute HTTP or HTTPS URL without credentials (maximum 2048 characters).");
 
-        var destination = new Uri(request.OriginalUrl!);
+        var destination = new Uri(url!);
         if (publicBase.IsBaseOf(destination))
             throw new ValidationException("The destination cannot point back to Shortify.");
+    }
+
+    public static void ValidateQuery(LinkQuery query)
+    {
+        if (query.Page < 1 || query.PageSize is < 1 or > 100 ||
+            (long)(query.Page - 1) * query.PageSize > int.MaxValue)
+            throw new ValidationException("Use a positive page and a page size between 1 and 100 within the supported range.");
+        if (query.Status is not (null or "active" or "disabled" or "expired"))
+            throw new ValidationException("Status must be active, disabled or expired.");
+        if (query.SortBy is not ("createdAt" or "clickCount") || query.SortOrder is not ("asc" or "desc"))
+            throw new ValidationException("Sort by createdAt or clickCount using asc or desc.");
+    }
+
+    public static void ValidateUpdate(UpdateLinkRequest request, Uri publicBase, DateTimeOffset now)
+    {
+        if (!request.HasOriginalUrl && !request.HasTitle && !request.HasExpiresAt && !request.HasIsActive)
+            throw new ValidationException("Supply at least one editable field.");
+        if (request.HasIsActive && request.IsActive == null)
+            throw new ValidationException("IsActive must be true or false.");
+        if (request.HasOriginalUrl)
+            ValidateUrl(request.OriginalUrl, publicBase);
+        ValidateMetadata(request.Title, request.ExpiresAt, now);
+    }
+
+    public static void Validate(CreateLinkRequest request, Uri publicBase, DateTimeOffset now)
+    {
+        ValidateUrl(request.OriginalUrl, publicBase);
+        ValidateMetadata(request.Title, request.ExpiresAt, now);
 
         if (request.CustomAlias is { } alias && !IsAvailableRoute(alias))
             throw new ValidationException("Choose a non-reserved alias with 3–30 ASCII letters, digits, hyphens or underscores.");
 
-        if (request.ExpiresAt <= now)
+    }
+
+    private static void ValidateMetadata(string? title, DateTimeOffset? expiresAt, DateTimeOffset now)
+    {
+        if (expiresAt <= now)
             throw new ValidationException("Expiration must be in the future.");
 
-        if (request.Title?.Length > 150)
+        if (title?.Length > 150)
             throw new ValidationException("Title must be at most 150 characters.");
     }
 }

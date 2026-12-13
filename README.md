@@ -1,6 +1,6 @@
 # Shortify
 
-Shortify is a URL shortener in development. The Phase 3 API creates case-sensitive short links, redirects visitors and records clicks in SQL Server. The React app still displays connection status only.
+Shortify is a URL shortener in development. The API creates and manages case-sensitive short links, redirects visitors and records clicks in SQL Server. The React app still displays connection status only. Keep the API on loopback because management is unauthenticated.
 
 ## Architecture
 
@@ -90,6 +90,35 @@ curl.exe -sS -D - -o NUL $link.shortUrl
 - Reserved routes are excluded regardless of case. Other codes are case-sensitive. Invalid requests return 400, taken aliases return 409 and five unsuccessful automatic allocation attempts return 503.
 - `GET /{shortCode}` returns a non-cacheable 302. Missing, disabled and deleted links return 404. Expired links return 410. A failed click insert is logged and the visitor can still redirect. Clicks count requests, including automated visitors.
 
+## Manage links
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/links` | 200 with items, page, pageSize and totalCount |
+| GET | `/api/links/{id}` | 200 with one link including clickCount, status and isActive |
+| PATCH | `/api/links/{id}` | 200 with the updated link |
+| DELETE | `/api/links/{id}` | 204 after soft deletion |
+
+Use the numeric ID returned by creation. Deleted links return 404 and disappear from lists. Click history is preserved and the code stays reserved.
+
+List example: `GET /api/links?page=1&pageSize=10&search=guide&status=active&sortBy=clickCount&sortOrder=desc`
+
+- Page numbers start at 1. Page size defaults to 10 and accepts 1–100. Search matches a substring of the title, original URL or case-sensitive code.
+- Status accepts `active`, `disabled` or `expired`. Expiration takes precedence in management views. A disabled link still returns 404 on redirect.
+- Sort by `createdAt` (default) or `clickCount` in `asc` or `desc` (default) order. Higher IDs come first for ties.
+- PATCH accepts a JSON object containing any of `originalUrl`, `title`, `expiresAt` and `isActive`. Omitted fields are preserved. Explicit null clears the title or expiration. Use a future date with an offset to set expiration. Empty updates, code changes and invalid values return 400.
+
+After creating a link above, try the following in the same terminal.
+
+```powershell
+$endpoint = "http://127.0.0.1:5080/api/links/$($link.id)"
+Invoke-RestMethod -Uri $endpoint
+$update = @{ title = 'Updated guide'; expiresAt = $null; isActive = $false } | ConvertTo-Json
+Invoke-RestMethod -Method Patch -Uri $endpoint -ContentType 'application/json' -Body $update
+```
+
+The API configuration section `RateLimiting` sets per-IP fixed windows. Defaults allow 10 creations, 60 management requests and 300 redirects in independent 60-second windows. Excess requests receive a 429 problem response with Retry-After. Counters are in memory and reset on restart.
+
 ## Verify
 
 After restoring dependencies, run these checks from the repository root.
@@ -105,4 +134,4 @@ Unit tests check layer dependencies, URL and alias rules, and generated code for
 
 ## Roadmap
 
-Next comes link management. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+Next comes the React shortening form. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.

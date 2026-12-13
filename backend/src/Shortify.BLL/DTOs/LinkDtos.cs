@@ -13,4 +13,8 @@ public sealed record LinkResponse(
     string ShortUrl,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
-    string? Title);
+    string? Title,
+    bool IsActive = true,
+    string Status = "active",
+    long ClickCount = 0,
+    DateTimeOffset? UpdatedAt = null);

@@ -14,18 +14,24 @@ using Xunit.Abstractions;
 namespace Shortify.IntegrationTests;
 
 [Collection("SQL Server")]
-public class LinkEndpointTests(DatabaseFixture database, ITestOutputHelper output) : IAsyncLifetime
+public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelper output) : IAsyncLifetime
 {
     private string destination = $"https://example.org/{Guid.NewGuid():N}?a=1#intro";
     private readonly string alias = "Demo-" + Guid.NewGuid().ToString("N")[..10];
     private readonly TestClock clock = new();
     private readonly WebApplicationFactory<Program> factory = new();
 
-    private HttpClient Client(IShortCodeGenerator? generator = null)
+    private HttpClient Client(IShortCodeGenerator? generator = null, bool lowLimits = false)
     {
         var host = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("PublicBaseUrl", "https://short.test/");
+            if (lowLimits)
+            {
+                builder.UseSetting("RateLimiting:Management", "1");
+                builder.UseSetting("RateLimiting:Creation", "1");
+                builder.UseSetting("RateLimiting:Redirect", "1");
+            }
             builder.ConfigureTestServices(services =>
             {
                 services.AddScoped(_ => database.CreateContext());
@@ -45,8 +51,9 @@ public class LinkEndpointTests(DatabaseFixture database, ITestOutputHelper outpu
         await factory.DisposeAsync();
         await using var db = database.CreateContext();
         // HTTP requests commit independently. Clean up only this test's unique destination.
-        await db.ClickEvents.Where(c => c.ShortLink.OriginalUrl == destination).ExecuteDeleteAsync();
-        await db.ShortLinks.Where(l => l.OriginalUrl == destination).ExecuteDeleteAsync();
+        string[] targets = [destination, destination + "-updated"];
+        await db.ClickEvents.Where(c => targets.Contains(c.ShortLink.OriginalUrl)).ExecuteDeleteAsync();
+        await db.ShortLinks.Where(l => targets.Contains(l.OriginalUrl)).ExecuteDeleteAsync();
     }
 
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode expected)
