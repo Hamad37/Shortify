@@ -36,7 +36,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 }
 
-public class DatabaseTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>
+[CollectionDefinition("SQL Server")]
+public sealed class SqlServerCollection : ICollectionFixture<DatabaseFixture>;
+
+[Collection("SQL Server")]
+public class DatabaseTests(DatabaseFixture fixture)
 {
     private static ShortLink NewLink(string code) => new()
     {

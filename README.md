@@ -1,12 +1,12 @@
 # Shortify
 
-Shortify is a URL shortener in development. Phase 2 adds a SQL Server schema and integration tests to the React and ASP.NET Core foundation. Link creation and redirects are future work.
+Shortify is a URL shortener in development. The Phase 3 API creates case-sensitive short links, redirects visitors and records clicks in SQL Server. The React app still displays connection status only.
 
 ## Architecture
 
 The backend is one ASP.NET Core 10 application. The API is the only executable. The BLL and DAL compile into libraries that ship with it. Splitting the code this way makes responsibilities clear without requiring network calls between layers.
 
-Direct project references follow **API → BLL → DAL**. The API entry point registers the DAL context through the transitive reference supplied by the BLL. Controllers handle HTTP and never query a database. Future business rules belong in BLL services.
+Direct project references follow **API → BLL → DAL**. The API entry point registers the DAL context through the transitive reference supplied by the BLL. Controllers handle HTTP and never query a database. BLL services validate input, allocate codes and resolve destinations.
 
 ```text
 backend/
@@ -39,7 +39,7 @@ $env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet tool run dotnet-ef database update --project backend/src/Shortify.DAL --startup-project $api
 ```
 
-EF Core creates the development database from the DAL migrations. The API does not apply migrations on startup. The test fixture applies the same migrations to the separate local test database and rolls back each test transaction on disposal.
+EF Core creates the development database from the DAL migrations. The API does not apply migrations on startup. The test fixture applies the same migrations to the separate local test database. Database tests roll back their transactions. HTTP tests commit across requests and clean up only their own unique destinations.
 
 ### Data model
 
@@ -74,6 +74,22 @@ Vite forwards requests for `/health` and `/api` to the API on port 5080. The bro
 - [Proxied health](http://127.0.0.1:5173/health) checks the Vite connection.
 - [OpenAPI JSON](http://127.0.0.1:5080/openapi/v1.json) is available in Development only.
 
+## Try the API
+
+Start the API as above. No frontend is required. In another PowerShell terminal run the following commands. This creates a real development link and records one click. The final command prints the response headers without following the redirect.
+
+```powershell
+$body = @{ originalUrl = 'https://example.org/guide'; title = 'Guide' } | ConvertTo-Json
+$link = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5080/api/links' -ContentType 'application/json' -Body $body
+$link
+curl.exe -sS -D - -o NUL $link.shortUrl
+```
+
+- `POST /api/links` returns 201 with the generated URL in both the Location header and the JSON response. Set `PublicBaseUrl` in API configuration to match the address visitors use. The API does not use the incoming Host header to build links.
+- Supply an absolute HTTP(S) `originalUrl` of up to 2048 characters without credentials. Validation does not contact the destination. Optional fields are `title` (150 characters), `expiresAt` (future ISO 8601 timestamp with UTC offset) and `customAlias` (3–30 ASCII letters, digits, hyphens or underscores).
+- Reserved routes are excluded regardless of case. Other codes are case-sensitive. Invalid requests return 400, taken aliases return 409 and five unsuccessful automatic allocation attempts return 503.
+- `GET /{shortCode}` returns a non-cacheable 302. Missing, disabled and deleted links return 404. Expired links return 410. A failed click insert is logged and the visitor can still redirect. Clicks count requests, including automated visitors.
+
 ## Verify
 
 After restoring dependencies, run these checks from the repository root.
@@ -85,8 +101,8 @@ npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build
 ```
 
-The architecture tests inspect direct project references in the source checkout. The integration tests start an in-memory API host and verify the health response and environment-specific OpenAPI access. Frontend checks cover linting, TypeScript and the production build.
+Unit tests check layer dependencies, URL and alias rules, and generated code format. Integration tests host the API in memory with real SQL Server storage for link tests. They cover concurrent alias claims, retries, expiry, error responses, redirects and clicks. Frontend checks cover linting, TypeScript and the production build.
 
 ## Roadmap
 
-Next comes shortening and redirection, followed by management and basic click analytics. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+Next comes link management. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
