@@ -1,8 +1,8 @@
 import type { CreateLinkRequest, LinkResponse, LinkQuery, LinkPage, LinkPatch } from '../types/links'
 
-async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(15000)
-  const response = await fetch('/api/links' + path, {
+  const response = await fetch('/api/' + path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: JSON.stringify(body),
@@ -27,14 +27,14 @@ async function request<T>(path: string, method = 'GET', body?: object, signal?: 
   return response.status === 204 ? undefined as T : response.json()
 }
 
-export const createLink = (body: CreateLinkRequest) => request<LinkResponse>('', 'POST', body)
-export const updateLink = (id: number, patch: LinkPatch) => request<LinkResponse>('/' + id, 'PATCH', patch)
-export const deleteLink = (id: number) => request<void>('/' + id, 'DELETE')
+export const createLink = (body: CreateLinkRequest) => request<LinkResponse>('links', 'POST', body)
+export const updateLink = (id: number, patch: LinkPatch) => request<LinkResponse>('links/' + id, 'PATCH', patch)
+export const deleteLink = (id: number) => request<void>('links/' + id, 'DELETE')
 
 export function listLinks(query: Partial<LinkQuery>, signal: AbortSignal) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value !== '') params.set(key, String(value))
   }
-  return request<LinkPage>('?' + params, 'GET', undefined, signal)
+  return request<LinkPage>('links?' + params, 'GET', undefined, signal)
 }

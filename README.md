@@ -123,6 +123,19 @@ Invoke-RestMethod -Method Patch -Uri $endpoint -ContentType 'application/json' -
 
 The API configuration section `RateLimiting` sets per-IP fixed windows. Defaults allow 10 creations, 60 management requests and 300 redirects in independent 60-second windows. Excess requests receive a 429 problem response with Retry-After. Counters are in memory and reset on restart.
 
+## Click analytics
+
+The dashboard shows all non-deleted links, independently of the management table filters. Pick the last 7, 30 or 90 days. Select a ranked link, table title or click count to open its details. Use the refresh button to request fresh analytics.
+
+| Endpoint | Scope |
+|---|---|
+| `GET /api/analytics/overview?days=7` | Daily clicks and up to five links ranked by clicks in the selected period, with ID as the tie-breaker |
+| `GET /api/links/{id}/analytics?days=30` | Daily clicks for one link and its metadata, including lifetime click count |
+
+The default is seven UTC calendar days, starting at midnight six days ago and ending at the current instant. Unsupported periods return 400. SQL Server groups the requests by UTC date. The service fills missing days with zero and derives the period total and today's count from those groups. Disabled and expired links retain their history. Soft-deleted links are excluded from the overview and return 404 on the details endpoint.
+
+Each click represents a recorded redirect request. Repeated visits and automated traffic can contribute multiple clicks. Shortify does not identify unique visitors.
+
 ## Verify
 
 After restoring dependencies, run these checks from the repository root.

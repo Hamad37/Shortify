@@ -6,6 +6,7 @@ import { LinkDialog, type DialogState } from '../components/LinkDialog'
 import { LinkTable } from '../components/LinkTable'
 import type { LinkPage, LinkPatch, LinkQuery, LinkResponse } from '../types/links'
 import './dashboard.css'
+import { AnalyticsPanel } from '../components/AnalyticsPanel'
 
 const initial: LinkQuery = { page: 1, pageSize: 10, search: '', status: '', sortBy: 'createdAt', sortOrder: 'desc' }
 const summaries = [
@@ -98,6 +99,7 @@ export function DashboardPage() {
       </section>
       {counts.some(count => count.isError) && <p className="error mt-3">Some totals are unavailable. <button
         className="underline" onClick={() => counts.forEach(count => { if (count.isError) void count.refetch() })}>Retry</button></p>}
+      <AnalyticsPanel />
       <section className="mt-7 overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <h2 className="text-lg font-semibold tracking-tight">Your links</h2>

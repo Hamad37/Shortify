@@ -18,6 +18,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IShortCodeGenerator, ShortCodeGenerator>();
 builder.Services.AddScoped<ILinkService, LinkService>();
 builder.Services.AddScoped<ILinkManagementService, LinkManagementService>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 var limits = builder.Configuration.GetRequiredSection("RateLimiting");
 builder.Services.AddRateLimiter(options =>
 {

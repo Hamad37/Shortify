@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router'
 import { DashboardPage } from './pages/DashboardPage'
+import { LinkDetailsPage } from './pages/LinkDetailsPage'
 import { LayoutDashboard, Moon, Sun } from 'lucide-react'
 import { useTheme } from './hooks/useTheme'
 import { HomePage } from './pages/HomePage'
@@ -39,6 +40,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/dashboard/links/:id" element={<LinkDetailsPage />} />
           <Route path="*" element={<Notice />} />
         </Routes>
       </div>

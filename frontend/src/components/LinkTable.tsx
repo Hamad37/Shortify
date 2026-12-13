@@ -1,4 +1,5 @@
-import { Copy, Pencil, Power, Trash2 } from 'lucide-react'
+import { ChartNoAxesColumn, Copy, Pencil, Power, Trash2 } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
 import type { LinkResponse } from '../types/links'
 import type { DialogState } from './LinkDialog'
 
@@ -19,6 +20,7 @@ function DateCell({ value }: { value: string | null }) {
 }
 
 export function LinkTable({ links, open, toggle, notify, busy }: Props) {
+  const { search } = useLocation()
   async function copy(url: string) {
     try {
       await navigator.clipboard.writeText(url)
@@ -40,7 +42,8 @@ export function LinkTable({ links, open, toggle, notify, busy }: Props) {
         return (
           <tr key={link.id}>
             <td className="identity">
-              <div className="truncate font-semibold" title={link.title ?? undefined}>{link.title || new URL(link.originalUrl).hostname}</div>
+              <Link className="block truncate font-semibold hover:text-accent hover:underline" title={link.title ?? undefined}
+                to={`/dashboard/links/${link.id}${search}`}>{link.title || new URL(link.originalUrl).hostname}</Link>
               <div className="mt-1 truncate text-xs text-muted" title={link.originalUrl}>{link.originalUrl}</div>
             </td>
             <td className="short">
@@ -51,7 +54,12 @@ export function LinkTable({ links, open, toggle, notify, busy }: Props) {
                   onClick={() => copy(link.shortUrl)}><Copy size={15} /></button>
               </div>
             </td>
-            <td className="font-semibold tabular-nums"><span>Clicks</span>{link.clickCount.toLocaleString()}</td>
+            <td className="font-semibold tabular-nums"><span>Clicks</span>
+              <Link className="inline-flex items-center gap-1 text-accent hover:underline" to={`/dashboard/links/${link.id}${search}`}
+                aria-label={`Analytics for ${link.shortCode}, ${link.clickCount} clicks`}>
+                <ChartNoAxesColumn size={15} />{link.clickCount.toLocaleString()}
+              </Link>
+            </td>
             <td><span>Created</span><DateCell value={link.createdAt} /></td>
             <td><span>Expires</span><DateCell value={link.expiresAt} /></td>
             <td className="status"><div className={`badge ${link.status}`}>{link.status}</div></td>
