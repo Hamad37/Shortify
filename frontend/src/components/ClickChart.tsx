@@ -3,7 +3,7 @@ import { chartDomain, formatDay, type DailyClicks } from '../utils/analytics'
 
 export default function ClickChart({ data }: { data: DailyClicks[] }) {
   return (
-    <div className="mt-4 h-48 min-w-0 text-xs sm:h-52" aria-label="Recorded clicks by UTC date">
+    <div className="mt-4 h-48 min-w-0 text-xs sm:h-52" role="group" aria-label="Recorded clicks by UTC date">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
           <defs>

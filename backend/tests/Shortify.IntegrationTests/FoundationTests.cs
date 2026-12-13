@@ -9,6 +9,14 @@ public class FoundationTests(WebApplicationFactory<Program> factory)
     : IClassFixture<WebApplicationFactory<Program>>
 {
     [Fact]
+    public async Task Rejects_nonlocal_host_headers()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Host = "external.example";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/health")).StatusCode);
+    }
+
+    [Fact]
     public async Task Health_returns_healthy_json()
     {
         using var client = factory.CreateClient();

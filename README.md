@@ -1,37 +1,27 @@
 # Shortify
 
-Shortify is a URL shortener in development. The React homepage creates links through the ASP.NET Core API. The API manages case-sensitive short links, redirects visitors and records clicks in SQL Server. Keep both servers on loopback because management is unauthenticated.
+Shortify creates case-sensitive short links, redirects visitors and reports clicks. The dashboard supports search, editing, expiration, disabling and soft deletion.
 
-## Architecture
+**Local use only.** Anyone who can reach the API can manage all links. Keep both servers on loopback. Avoid sensitive destinations, titles and query strings. The database retains URLs and click history after soft deletion.
 
-The backend is one ASP.NET Core 10 application. The API is the only executable. The BLL and DAL compile into libraries that ship with it. Splitting the code this way makes responsibilities clear without requiring network calls between layers.
+## Stack and architecture
 
-Direct project references follow **API → BLL → DAL**. The API entry point registers the DAL context through the transitive reference supplied by the BLL. Controllers handle HTTP and never query a database. BLL services validate input, allocate codes and resolve destinations.
+- **Frontend** — React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Recharts and Lucide. Pages and components in `frontend/src` use a shared HTTP client.
+- **Backend** — ASP.NET Core 10, EF Core 10 and SQL Server. The API hosts one process. Direct project references follow `Shortify.API → Shortify.BLL → Shortify.DAL` under `backend/src`.
+- **API** handles HTTP, problem responses, rate limiting and dependency injection. It registers the database context at startup. **BLL** services validate requests, allocate codes and run asynchronous queries. **DAL** defines entities, mappings, the context and migrations.
+- **Tests** — xUnit and WebApplicationFactory in `backend/tests`, Node's test runner and Playwright Core in `frontend/tests`.
 
-```text
-backend/
-  Shortify.slnx
-  src/
-    Shortify.API/               Controllers, middleware, configuration and DI
-    Shortify.BLL/               Business services, interfaces, DTOs and validation
-    Shortify.DAL/               Entities, EF Core context, mappings and migrations
-  tests/
-    Shortify.UnitTests/         Layer dependency checks and future business rules
-    Shortify.IntegrationTests/  HTTP tests and isolated SQL Server tests
-frontend/
-  src/                          React pages, components, hooks, types, validation and API client
-  vite.config.ts                React, Tailwind CSS and development proxy
-```
+## Install on Windows
 
-## SQL Server setup
+Install Git, the .NET SDK specified by `global.json` (10.0.401 or a later 10.0.4xx patch), Node.js 24 with npm and a local default SQL Server instance with Windows Authentication. Browser tests also require Microsoft Edge and `sqlcmd` on PATH.
 
-Use a local default SQL Server instance with Windows Authentication. Reserve two database names exclusively for this project, `Shortify` and `Shortify_Tests`. Check the names are unused before first setup. If you lack creation permissions, ask the instance administrator to provision just these databases.
-
-Run these commands from the repository root in PowerShell on a fresh checkout. The connection examples use Windows identity and trust the local development certificate. Use a validated certificate outside local development. User Secrets keeps settings outside Git but does not encrypt them.
+Use PowerShell from the repository root. Reserve `Shortify` for development and `Shortify_Tests` exclusively for tests. Check that neither name belongs to another application. Your Windows account needs permission to create these databases or apply migrations to empty databases provisioned by an administrator.
 
 ```powershell
 dotnet tool restore
 dotnet restore backend/Shortify.slnx
+npm.cmd --prefix frontend ci
+
 $api = 'backend/src/Shortify.API'
 dotnet user-secrets set 'ConnectionStrings:Shortify' 'Server=localhost;Database=Shortify;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
 dotnet user-secrets set 'ConnectionStrings:ShortifyTests' 'Server=localhost;Database=Shortify_Tests;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
@@ -39,106 +29,55 @@ $env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet tool run dotnet-ef database update --project backend/src/Shortify.DAL --startup-project $api
 ```
 
-EF Core creates the development database from the DAL migrations. The API does not apply migrations on startup. The test fixture applies the same migrations to the separate local test database. Database tests roll back their transactions. HTTP tests commit across requests and clean up only their own unique destinations.
+The connection examples use your Windows identity and trust the local certificate. User Secrets stores configuration outside Git without encryption. Never commit secrets. Repeat the EF command after pulling new migrations. The API does not migrate on startup.
 
-### Data model
+## Run locally
 
-- Each short link can have many click events. A required foreign key prevents orphan clicks and blocks physical deletion of a link with click history.
-- A unique, case-sensitive short code index preserves the full Base62 alphabet. Deleted links keep their codes reserved. The creation date and ID index supports stable ordering.
-- Clicks contain only an ID, link ID and timestamp. Indexes support time ranges across all links and for a single link.
-- EF converts DateTimeOffset values to UTC datetime2 and restores a zero offset on read. SQL Server supplies UTC creation and click times by default. Any direct SQL writes must also use UTC.
-
-## Run locally on Windows
-
-Use the .NET 10 SDK (10.0.401 with latestPatch roll-forward), Node.js 24 and npm. Run these commands from the repository root in PowerShell.
-
-In the first terminal, start the API.
+Start the API in one terminal and Vite in another, both from the project root.
 
 ```powershell
-dotnet restore backend/Shortify.slnx
 dotnet run --project backend/src/Shortify.API --launch-profile http
 ```
 
-In a second terminal, install the locked dependencies and start Vite.
-
 ```powershell
-npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run dev
 ```
 
-Open [Shortify](http://127.0.0.1:5173/), enter a destination URL and choose **Shorten URL**. Advanced options accept a custom alias, title and local expiration time. The form sends the time in UTC. Use **Copy link** or open the returned URL to test the redirect. Theme preferences persist in this browser. Use Ctrl+C in each terminal to stop the servers.
+Open the [shortener](http://127.0.0.1:5173/) or [dashboard](http://127.0.0.1:5173/dashboard). Vite proxies `/api` and `/health` to `http://127.0.0.1:5080`. [Proxied health](http://127.0.0.1:5173/health) checks connectivity. Load the dashboard to check database access. Stop each server with Ctrl+C.
 
-Vite forwards requests for `/health` and `/api` to the API on port 5080. The browser can use relative URLs without a separate cross-origin policy. Both development servers listen on loopback using local HTTP.
+## API
 
-- [API health](http://127.0.0.1:5080/health) checks that the API can respond. It does not test a database.
-- [Proxied health](http://127.0.0.1:5173/health) checks the Vite connection.
-- [OpenAPI JSON](http://127.0.0.1:5080/openapi/v1.json) is available in Development only.
+The [OpenAPI document](http://127.0.0.1:5080/openapi/v1.json) is available in Development. Generated URLs use `PublicBaseUrl`, which must match the local API address.
 
-## Try the API
+| Method | Path | Result |
+|---|---|---|
+| GET | `/health` | Process health without a database query |
+| POST | `/api/links` | 201 with link metadata and a Location header |
+| GET | `/{shortCode}` | Non-cacheable 302, 404 for missing, disabled or deleted links, 410 for expired links |
+| GET | `/api/links` | Items, page, pageSize and totalCount |
+| GET | `/api/links/{id}` | Metadata, status and lifetime click count |
+| PATCH | `/api/links/{id}` | Updated metadata |
+| DELETE | `/api/links/{id}` | 204 after soft deletion |
+| GET | `/api/analytics/overview?days=7` | Daily counts, period total, today's clicks and up to five top links |
+| GET | `/api/links/{id}/analytics?days=30` | Daily and aggregate counts for one link plus its metadata |
 
-Start the API as above. No frontend is required. In another PowerShell terminal run the following commands. This creates a real development link and records one click. The final command prints the response headers without following the redirect.
+To create a development link and record one click without following the redirect, run the following commands.
 
 ```powershell
 $body = @{ originalUrl = 'https://example.org/guide'; title = 'Guide' } | ConvertTo-Json
 $link = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5080/api/links' -ContentType 'application/json' -Body $body
-$link
 curl.exe -sS -D - -o NUL $link.shortUrl
 ```
 
-- `POST /api/links` returns 201 with the generated URL in both the Location header and the JSON response. Set `PublicBaseUrl` in API configuration to match the address visitors use. The API does not use the incoming Host header to build links.
-- Supply an absolute HTTP(S) `originalUrl` of up to 2048 characters without credentials. Validation does not contact the destination. Optional fields are `title` (150 characters), `expiresAt` (future ISO 8601 timestamp with UTC offset) and `customAlias` (3–30 ASCII letters, digits, hyphens or underscores).
-- Reserved routes are excluded regardless of case. Other codes are case-sensitive. Invalid requests return 400, taken aliases return 409 and five unsuccessful automatic allocation attempts return 503.
-- `GET /{shortCode}` returns a non-cacheable 302. Missing, disabled and deleted links return 404. Expired links return 410. A failed click insert is logged and the visitor can still redirect. Clicks count requests, including automated visitors.
+- **Create** requires an absolute HTTP(S) `originalUrl` without credentials (up to 2,048 characters). Optional fields are `title` (150 characters), `expiresAt` (future ISO 8601 timestamp with Z or an offset) and `customAlias` (3–30 ASCII letters, digits, hyphens or underscores). Reserved routes are case-insensitive. Invalid requests return 400, taken aliases 409 and five failed automatic allocation attempts 503.
+- **Edit** accepts `originalUrl`, `title`, `expiresAt` and `isActive`. Omitted fields stay unchanged. Null clears the title or expiration. Codes remain reserved after deletion.
+- **List** supports `?page=1&pageSize=10&search=guide&status=active&sortBy=clickCount&sortOrder=desc`. Pages start at 1. Size defaults to 10 (1–100). Search matches title, URL or code. Status accepts `active`, `disabled` or `expired`. Expiration takes precedence in lists. Sort by `createdAt` (default) or `clickCount`, in `asc` or `desc` (default) order. Higher IDs break ties.
+- **Analytics** covers 7 (default), 30 or 90 UTC calendar days through the current instant. Repeated and automated requests count. A failed click write can still redirect. Disabled and expired links retain history. Deleted links are excluded. SQL Server indexes support unique case-sensitive codes, creation ordering and global or per-link click date ranges.
+- **Rate limits** use independent per-IP windows of 60 seconds for creation (10), management including analytics (60) and redirects (300). A 429 includes `Retry-After`. In-memory counters reset on restart.
 
-## Manage links
+## Build and test
 
-Open the [dashboard](http://127.0.0.1:5173/dashboard) to create, copy, edit, disable or delete links. Select a summary card to filter by status. The cards use the API's total count for each status across all pages, independent of the current search. Search, sorting and paging run on the server. Changing a link invalidates the cached list and totals.
-
-The editor preserves omitted fields. Clear the expiration to remove it, or enter a new local time. Deleting a link requires confirmation and keeps its code reserved.
-
-| Method | Path | Result |
-|---|---|---|
-| GET | `/api/links` | 200 with items, page, pageSize and totalCount |
-| GET | `/api/links/{id}` | 200 with one link including clickCount, status and isActive |
-| PATCH | `/api/links/{id}` | 200 with the updated link |
-| DELETE | `/api/links/{id}` | 204 after soft deletion |
-
-Use the numeric ID returned by creation. Deleted links return 404 and disappear from lists. Click history is preserved and the code stays reserved.
-
-List example: `GET /api/links?page=1&pageSize=10&search=guide&status=active&sortBy=clickCount&sortOrder=desc`
-
-- Page numbers start at 1. Page size defaults to 10 and accepts 1–100. Search matches a substring of the title, original URL or case-sensitive code.
-- Status accepts `active`, `disabled` or `expired`. Expiration takes precedence in management views. A disabled link still returns 404 on redirect.
-- Sort by `createdAt` (default) or `clickCount` in `asc` or `desc` (default) order. Higher IDs come first for ties.
-- PATCH accepts a JSON object containing any of `originalUrl`, `title`, `expiresAt` and `isActive`. Omitted fields are preserved. Explicit null clears the title or expiration. Use a future date with an offset to set expiration. Empty updates, code changes and invalid values return 400.
-
-After creating a link above, try the following in the same terminal.
-
-```powershell
-$endpoint = "http://127.0.0.1:5080/api/links/$($link.id)"
-Invoke-RestMethod -Uri $endpoint
-$update = @{ title = 'Updated guide'; expiresAt = $null; isActive = $false } | ConvertTo-Json
-Invoke-RestMethod -Method Patch -Uri $endpoint -ContentType 'application/json' -Body $update
-```
-
-The API configuration section `RateLimiting` sets per-IP fixed windows. Defaults allow 10 creations, 60 management requests and 300 redirects in independent 60-second windows. Excess requests receive a 429 problem response with Retry-After. Counters are in memory and reset on restart.
-
-## Click analytics
-
-The dashboard shows all non-deleted links, independently of the management table filters. Pick the last 7, 30 or 90 days. Select a ranked link, table title or click count to open its details. Use the refresh button to request fresh analytics.
-
-| Endpoint | Scope |
-|---|---|
-| `GET /api/analytics/overview?days=7` | Daily clicks and up to five links ranked by clicks in the selected period, with ID as the tie-breaker |
-| `GET /api/links/{id}/analytics?days=30` | Daily clicks for one link and its metadata, including lifetime click count |
-
-The default is seven UTC calendar days, starting at midnight six days ago and ending at the current instant. Unsupported periods return 400. SQL Server groups the requests by UTC date. The service fills missing days with zero and derives the period total and today's count from those groups. Disabled and expired links retain their history. Soft-deleted links are excluded from the overview and return 404 on the details endpoint.
-
-Each click represents a recorded redirect request. Repeated visits and automated traffic can contribute multiple clicks. Shortify does not identify unique visitors.
-
-## Verify
-
-After restoring dependencies, run these checks from the repository root.
+Run in order after installation. The integration suite applies migrations to `localhost/Shortify_Tests` using Windows Authentication. Database tests roll back transactions. HTTP and browser tests clean up their own unique destinations. Keep the test database empty between runs and run the suites sequentially.
 
 ```powershell
 dotnet build backend/Shortify.slnx
@@ -146,10 +85,7 @@ dotnet test backend/Shortify.slnx --no-build
 npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
+npm.cmd --prefix frontend run test:e2e
 ```
 
-Unit tests check layer dependencies, URL and alias rules, and generated code format. Integration tests host the API in memory with real SQL Server storage for link tests. They cover concurrent alias claims, retries, expiry, error responses, redirects and clicks. Frontend checks cover linting, TypeScript and the production build.
-
-## Roadmap
-
-Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+The browser script starts the Debug API on loopback port 5088 and serves the frontend build on 5178. It uses the dedicated test database directly. Leave both ports free. The script checks link management, redirects, analytics, error recovery, keyboard interaction and both themes at three widths. Set `$env:BROWSER_CHANNEL = 'chrome'` to use installed Chrome instead of Edge.

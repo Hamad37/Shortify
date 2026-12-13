@@ -43,12 +43,12 @@ export function LinkTable({ links, open, toggle, notify, busy }: Props) {
           <tr key={link.id}>
             <td className="identity">
               <Link className="block truncate font-semibold hover:text-accent hover:underline" title={link.title ?? undefined}
-                to={`/dashboard/links/${link.id}${search}`}>{link.title || new URL(link.originalUrl).hostname}</Link>
+                to={`/dashboard/links/${link.id}${search}`}>{link.title || URL.parse(link.originalUrl)?.hostname || link.shortCode}</Link>
               <div className="mt-1 truncate text-xs text-muted" title={link.originalUrl}>{link.originalUrl}</div>
             </td>
             <td className="short">
               <div className="flex min-w-0 items-center gap-1">
-                <a className="truncate font-medium text-accent hover:underline" href={link.shortUrl} title={link.shortUrl}
+                <a className="min-w-0 font-medium text-accent hover:underline" href={link.shortUrl} title={link.shortUrl}
                   target="_blank" rel="noreferrer">{link.shortUrl.replace(/^https?:\/\//, '')}</a>
                 <button className="icon-btn" title="Copy short URL" aria-label={`Copy ${link.shortCode}`}
                   onClick={() => copy(link.shortUrl)}><Copy size={15} /></button>

@@ -64,7 +64,7 @@ export function AnalyticsPanel({ id }: { id?: string }) {
 
   return (
     <section aria-label="Click analytics" className="mt-7">
-      {data?.link && <LinkDetails link={data.link} />}
+      {!error && data?.link && <LinkDetails link={data.link} />}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold tracking-tight">Click activity</h2>
         <div className="flex items-center gap-2">

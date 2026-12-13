@@ -51,7 +51,10 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers().AddJsonOptions(options =>
-    options.AllowInputFormatterExceptionMessages = false);
+{
+    options.AllowInputFormatterExceptionMessages = false;
+    options.JsonSerializerOptions.Converters.Add(new Shortify.API.OffsetDateTimeConverter());
+});
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Shortify")

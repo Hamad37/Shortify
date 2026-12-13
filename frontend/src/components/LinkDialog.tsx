@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Trash2, X } from 'lucide-react'
 import { Field } from './Field'
 import { ShortenForm } from './ShortenForm'
@@ -24,7 +24,7 @@ export function LinkDialog({ state, close, onCreated, save, busy, error }: Props
   const [errors, setErrors] = useState<ReturnType<typeof validateLink>>({})
   const deleting = state.kind === 'delete'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
     return () => element.close()

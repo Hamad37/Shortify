@@ -32,6 +32,10 @@ public sealed class LinkManagementService(AppDbContext db, TimeProvider clock, U
         };
 
         var total = await links.CountAsync(cancellationToken);
+        var offset = (query.Page - 1) * query.PageSize;
+        if (offset >= total)
+            return new LinkPage([], query.Page, query.PageSize, total);
+
         var ordered = (query.SortBy, query.SortOrder) switch
         {
             ("clickCount", "asc") => links.OrderBy(link => link.ClickEvents.LongCount()),
@@ -41,7 +45,7 @@ public sealed class LinkManagementService(AppDbContext db, TimeProvider clock, U
         };
 
         var page = ordered.ThenByDescending(link => link.Id)
-            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize);
+            .Skip(offset).Take(query.PageSize);
         var items = await Project(page, now).ToListAsync(cancellationToken);
         return new LinkPage(items, query.Page, query.PageSize, total);
     }

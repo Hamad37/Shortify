@@ -32,7 +32,7 @@ button.control:hover { @apply bg-tint; }
 .links :is(th,td):first-child { @apply pl-5; }
 .links :is(th,td):last-child { @apply pr-5; }
 .links td > span { display: none; }
-.links .short a { overflow-wrap: anywhere; white-space: normal; }
+.links .short a { overflow-wrap: anywhere; }
 .badge {
   @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium capitalize;
 }

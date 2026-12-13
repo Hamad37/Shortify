@@ -7,6 +7,23 @@ namespace Shortify.IntegrationTests;
 
 public partial class LinkEndpointTests
 {
+    [Theory]
+    [InlineData("2099-01-01")]
+    [InlineData("2099-01-01T12:30:00")]
+    public async Task Expiration_requires_an_explicit_offset_on_create_and_update(string expiresAt)
+    {
+        using var client = Client();
+        var link = await CreateAsync(client);
+        var path = $"/api/links/{link.Id}";
+        await AssertProblem(await client.PostAsJsonAsync("/api/links", new { originalUrl = destination, expiresAt }),
+            HttpStatusCode.BadRequest);
+        await AssertProblem(await client.PatchAsJsonAsync(path, new { expiresAt }), HttpStatusCode.BadRequest);
+        Assert.Null((await client.GetFromJsonAsync<LinkResponse>(path))!.ExpiresAt);
+        var result = await client.PatchAsJsonAsync(path, new { expiresAt = "2099-01-01T12:30:00+03:00" });
+        Assert.Equal(new DateTimeOffset(2099, 1, 1, 9, 30, 0, TimeSpan.Zero),
+            (await result.Content.ReadFromJsonAsync<LinkResponse>())!.ExpiresAt);
+    }
+
     private async Task<LinkResponse> CreateAsync(HttpClient client, string suffix = "", DateTimeOffset? expires = null)
     {
         var request = new CreateLinkRequest(destination, alias + suffix, expires, "Title-" + alias + suffix);
@@ -126,10 +143,13 @@ public partial class LinkEndpointTests
         Assert.Equal(HttpStatusCode.Found, (await client.GetAsync("/" + alias)).StatusCode);
 
         foreach (var rejection in new[] { await client.GetAsync($"/api/links/{link.Id}"),
+            await client.GetAsync("/api/analytics/overview"), await client.GetAsync($"/api/links/{link.Id}/analytics"),
             await client.GetAsync("/" + alias), await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination)) })
         {
             await AssertProblem(rejection, HttpStatusCode.TooManyRequests);
             Assert.NotNull(rejection.Headers.RetryAfter);
         }
+        await using var db = database.CreateContext();
+        Assert.Equal(1, await db.ClickEvents.CountAsync(c => c.ShortLinkId == link.Id));
     }
 }
