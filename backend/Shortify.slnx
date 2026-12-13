@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Shortify.API/Shortify.API.csproj" />
+    <Project Path="src/Shortify.BLL/Shortify.BLL.csproj" />
+    <Project Path="src/Shortify.DAL/Shortify.DAL.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shortify.IntegrationTests/Shortify.IntegrationTests.csproj" />
+    <Project Path="tests/Shortify.UnitTests/Shortify.UnitTests.csproj" />
+  </Folder>
+</Solution>
