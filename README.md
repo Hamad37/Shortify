@@ -1,6 +1,6 @@
 # Shortify
 
-Shortify is a URL shortener in development. The API creates and manages case-sensitive short links, redirects visitors and records clicks in SQL Server. The React app still displays connection status only. Keep the API on loopback because management is unauthenticated.
+Shortify is a URL shortener in development. The React homepage creates links through the ASP.NET Core API. The API manages case-sensitive short links, redirects visitors and records clicks in SQL Server. Keep both servers on loopback because management is unauthenticated.
 
 ## Architecture
 
@@ -19,7 +19,7 @@ backend/
     Shortify.UnitTests/         Layer dependency checks and future business rules
     Shortify.IntegrationTests/  HTTP tests and isolated SQL Server tests
 frontend/
-  src/                          React and TypeScript connection status page
+  src/                          React pages, components, hooks, types, validation and API client
   vite.config.ts                React, Tailwind CSS and development proxy
 ```
 
@@ -66,7 +66,7 @@ npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run dev
 ```
 
-Open [Shortify](http://127.0.0.1:5173/). The status should read **API connected**. Use Ctrl+C in each terminal to stop the servers.
+Open [Shortify](http://127.0.0.1:5173/), enter a destination URL and choose **Shorten URL**. Advanced options accept a custom alias, title and local expiration time. The form sends the time in UTC. Use **Copy link** or open the returned URL to test the redirect. Theme preferences persist in this browser. Use Ctrl+C in each terminal to stop the servers.
 
 Vite forwards requests for `/health` and `/api` to the API on port 5080. The browser can use relative URLs without a separate cross-origin policy. Both development servers listen on loopback using local HTTP.
 
@@ -127,6 +127,7 @@ After restoring dependencies, run these checks from the repository root.
 dotnet build backend/Shortify.slnx
 dotnet test backend/Shortify.slnx --no-build
 npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
 ```
 
@@ -134,4 +135,4 @@ Unit tests check layer dependencies, URL and alias rules, and generated code for
 
 ## Roadmap
 
-Next comes the React shortening form. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+The Dashboard route is a placeholder until the link management UI is built. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.

@@ -1,1 +1,69 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-tint: var(--tint);
+  --color-muted: var(--muted);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+}
+
+.shell {
+  --surface: #fff;
+  --accent: #6045e9;
+  --tint: #efecff;
+  --muted: #626579;
+  --line: #e6e6ef;
+  --input: #d7d8e4;
+  --danger: #b42338;
+  color: #18182b;
+  background: radial-gradient(ellipse at 50% 45%, #f1efff, transparent 65%), #fafafe;
+  font-family: 'Inter Variable', sans-serif;
+}
+.shell.dark {
+  color-scheme: dark;
+  --surface: #1d1e30;
+  --accent: #b4a4ff;
+  --tint: #322c55;
+  --muted: #b9bacf;
+  --line: #34354a;
+  --input: #4a4b63;
+  --danger: #ffa9b1;
+  color: #f8f8ff;
+  background: radial-gradient(ellipse at 50% 45%, #201b40, transparent 65%), #121321;
+}
+.home { padding-top: clamp(34px, 8vh, 108px); }
+.panel {
+  @apply mt-9 rounded-[20px] border border-line bg-surface p-5 sm:mt-11 sm:px-8 sm:pt-7 sm:pb-6;
+  box-shadow: 0 14px 36px -14px #39288a24, 0 2px 5px #25186006;
+}
+.field {
+  @apply flex h-14 items-center gap-3 rounded-xl border pr-3 pl-4;
+  border-color: var(--input);
+}
+.field input { @apply h-full w-full min-w-0 flex-1 text-base outline-none sm:text-[15px]; }
+.field input::placeholder { color: var(--muted); opacity: .85; }
+.field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
+.field.invalid { border-color: var(--danger); }
+.error { color: var(--danger); font-size: .875rem; }
+button, a { transition: color .16s, background-color .16s; }
+button { cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.primary {
+  @apply flex h-14 items-center justify-center gap-3 rounded-xl px-6 text-[15px] font-semibold text-white;
+  background: #6045e9;
+  box-shadow: 0 3px 6px #4526c625;
+}
+.primary:hover { background: #5035d9; }
+.primary:disabled { opacity: .75; cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { animation: appear .16s ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-3px); } }
+}
