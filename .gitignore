@@ -486,3 +486,17 @@ $RECYCLE.BIN/
 .env.*
 !.env.example
 appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+*.pem
+*.key
+*.p12
+*.bak
+*.bacpac
+*.trn
+*.publish.xml
+
+# Local test and audit output
+playwright-report/
+coverage/
+gitleaks-report.json

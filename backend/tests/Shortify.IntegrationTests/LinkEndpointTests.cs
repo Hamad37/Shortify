@@ -9,12 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Shortify.BLL.DTOs;
 using Shortify.BLL.Services;
 using Shortify.DAL.Entities;
-using Xunit.Abstractions;
 
 namespace Shortify.IntegrationTests;
 
 [Collection("SQL Server")]
-public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelper output) : IAsyncLifetime
+public partial class LinkEndpointTests(DatabaseFixture database) : IAsyncLifetime
 {
     private string destination = $"https://example.org/{Guid.NewGuid():N}?a=1#intro";
     private readonly string alias = "Demo-" + Guid.NewGuid().ToString("N")[..10];
@@ -93,7 +92,6 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
     {
         using var client = await Client();
         var response = await client.PostAsJsonAsync("/api/links", new CreateLinkRequest(destination));
-        output.WriteLine($"POST {destination} => {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var link = await response.Content.ReadFromJsonAsync<LinkResponse>();
         Assert.Matches("^[a-zA-Z0-9]{7}$", link!.ShortCode);
@@ -102,7 +100,6 @@ public partial class LinkEndpointTests(DatabaseFixture database, ITestOutputHelp
         for (var i = 0; i < 2; i++)
         {
             var redirect = await client.GetAsync("/" + link.ShortCode);
-            output.WriteLine($"GET /{link.ShortCode} => {(int)redirect.StatusCode} {redirect.Headers.Location} {redirect.Headers.CacheControl}");
             Assert.Equal(HttpStatusCode.Found, redirect.StatusCode);
             Assert.Equal(destination, redirect.Headers.Location!.AbsoluteUri);
             Assert.True(redirect.Headers.CacheControl!.NoStore);

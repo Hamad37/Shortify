@@ -1,28 +1,89 @@
 # Shortify
 
-Shortify creates case-sensitive short links, redirects visitors and reports clicks. The dashboard supports search, editing, expiration, disabling and soft deletion.
+Shortify is a URL shortener built with ASP.NET Core and React. Each account manages its own links and click reports. Visitors can follow an active short link without signing in.
 
-**Local use only.** Sign in to create links, manage them or view analytics. Anyone with a short URL can follow it. Keep both servers on loopback. Avoid sensitive destinations, titles and query strings. The database retains URLs and click history after soft deletion.
+- Generate a seven-character Base62 code or choose a case-sensitive alias.
+- Set an expiration, change the destination, disable a link or soft-delete it.
+- Search, filter, sort and page through links on the server.
+- Compare daily clicks over 7, 30 or 90 UTC calendar days and inspect individual links.
 
-## Stack and architecture
+## Screenshots
 
-- **Frontend** — React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Recharts and Lucide. Pages and components in `frontend/src` use a shared HTTP client.
-- **Backend** — ASP.NET Core 10 with Identity, EF Core 10 and SQL Server. The API hosts one process. Direct project references follow `Shortify.API → Shortify.BLL → Shortify.DAL` under `backend/src`.
-- **API** handles HTTP, problem responses, rate limiting and dependency injection. It registers the database context at startup. **BLL** services validate requests, allocate codes and run asynchronous queries. **DAL** defines entities, mappings, the context and migrations.
-- **Tests** — xUnit and WebApplicationFactory in `backend/tests`, Node's test runner and Playwright Core in `frontend/tests`.
+These browser captures use a synthetic account, example destinations and sample click events.
 
-## Install on Windows
+[![Shortify homepage with the URL form](docs/screenshots/homepage.png)](docs/screenshots/homepage.png)
 
-Install Git, the .NET SDK specified by `global.json` (10.0.401 or a later 10.0.4xx patch), Node.js 24 with npm and a local default SQL Server instance with Windows Authentication. Browser tests also require Microsoft Edge and `sqlcmd` on PATH.
+| Dashboard | Link analytics |
+| --- | --- |
+| [![Link status, trends and management table](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png) | [![Individual link history in dark mode](docs/screenshots/analytics.png)](docs/screenshots/analytics.png) |
+| **Sign in** | **Registration** |
+| [![Sign-in page](docs/screenshots/login.png)](docs/screenshots/login.png) | [![Registration form and password requirements](docs/screenshots/registration.png)](docs/screenshots/registration.png) |
 
-Use PowerShell from the repository root. Reserve `Shortify` for development and `Shortify_Tests` exclusively for tests. Check that neither name belongs to another application. Your Windows account needs permission to create these databases or apply migrations to empty databases provisioned by an administrator.
+## Architecture
+
+The N-tier backend runs in one ASP.NET Core process. Controllers handle HTTP, the business layer enforces ownership and link rules, and the data layer defines the EF Core model and migrations.
+
+```mermaid
+flowchart LR
+    UI["React 19 · TypeScript"] -->|HTTPS| API
+    subgraph Backend["ASP.NET Core 10"]
+        API["Shortify.API<br/>Controllers and middleware"] --> BLL["Shortify.BLL<br/>Services and validation"]
+        BLL --> DAL["Shortify.DAL<br/>EF Core 10 and Identity stores"]
+    end
+    DAL --> SQL[("SQL Server")]
+```
+
+The frontend uses Vite, Tailwind CSS, React Router, TanStack Query and Recharts. Tests use xUnit, WebApplicationFactory, Node's test runner and Playwright Core.
+
+### Database relationships
+
+```mermaid
+erDiagram
+    AspNetUsers |o--o{ ShortLinks : owns
+    ShortLinks ||--o{ ClickEvents : records
+    AspNetUsers ||--o{ AspNetUserClaims : has
+    AspNetUsers ||--o{ AspNetUserLogins : has
+    AspNetUsers ||--o{ AspNetUserTokens : has
+    AspNetUsers {
+        string Id PK
+        string Email
+    }
+    ShortLinks {
+        long Id PK
+        string UserId FK "Nullable for legacy links"
+        string ShortCode UK
+        string OriginalUrl
+        boolean IsActive
+        datetime2 ExpiresAt
+        datetime2 DeletedAt
+    }
+    ClickEvents {
+        long Id PK
+        long ShortLinkId FK
+        datetime2 ClickedAt
+    }
+```
+
+New links take their owner from the authenticated session. The ownership migration leaves earlier links unassigned. They retain their redirect rules and history but appear in no account. The unique code index keeps deleted codes reserved. A click stores a link ID and timestamp, with indexes for time ranges and per-link queries.
+
+## Run locally on Windows
+
+Use PowerShell from the repository root. Install Git, the .NET 10 SDK (10.0.401 or a later 10.0.4xx patch), Node.js 24 with npm, and a running default SQL Server instance on `localhost` with Windows Authentication. Browser tests also require Microsoft Edge or Chrome and `sqlcmd` on PATH.
+
+### 1. Restore dependencies
 
 ```powershell
 dotnet dev-certs https --trust
 dotnet tool restore
 dotnet restore backend/Shortify.slnx
 npm.cmd --prefix frontend ci
+```
 
+### 2. Configure SQL Server
+
+Reserve `Shortify` for development and `Shortify_Tests` exclusively for tests. Check both names before first use. Your Windows account needs permission to create the databases or migrate empty databases provided by an administrator. Back up an existing Shortify database before upgrading it.
+
+```powershell
 $api = 'backend/src/Shortify.API'
 dotnet user-secrets set 'ConnectionStrings:Shortify' 'Server=localhost;Database=Shortify;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
 dotnet user-secrets set 'ConnectionStrings:ShortifyTests' 'Server=localhost;Database=Shortify_Tests;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
@@ -30,64 +91,56 @@ $env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet tool run dotnet-ef database update --project backend/src/Shortify.DAL --startup-project $api
 ```
 
-The connection examples use your Windows identity and trust the local certificate. User Secrets stores configuration outside Git without encryption. Never commit secrets. Repeat the EF command after pulling new migrations. The API does not migrate on startup.
+The API does not migrate on startup. Repeat the EF command after pulling new migrations. The integration suite migrates the test database separately. User Secrets keeps settings outside Git without encrypting them. The certificate trust override is for local SQL Server only.
 
-## Run locally
+### 3. Start both applications
 
-Start the API in one terminal and Vite in another, both from the project root.
+Run the API in one terminal.
 
 ```powershell
 dotnet run --project backend/src/Shortify.API --launch-profile https
 ```
 
+Start Vite in a second terminal under the same Windows account.
+
 ```powershell
 npm.cmd --prefix frontend run dev
 ```
 
-Open the [shortener](https://localhost:5173/) or [dashboard](https://localhost:5173/dashboard). Vite proxies `/api` and `/health` to `https://localhost:7080`. [Proxied health](https://localhost:5173/health) checks connectivity. Load the dashboard to check database access. Stop each server with Ctrl+C.
+Open [Shortify](https://localhost:5173/), register and create a link. Open it once, then check the [dashboard](https://localhost:5173/dashboard). Vite uses a temporary encrypted export of the .NET development certificate and proxies `/api` and `/health` to `https://localhost:7080`. [Health](https://localhost:5173/health) checks connectivity. The dashboard also requires database access.
 
-Vite uses a temporary encrypted export of the .NET development certificate and verifies the API against that certificate. Use the same Windows account for both processes. Only the public redirect route remains available on `http://127.0.0.1:5080` for old links.
+Keep the servers on loopback. Port 5080 on `127.0.0.1` accepts only legacy HTTP redirects. Stop both processes with Ctrl+C.
 
-## Accounts and existing links
+## Authentication and API
 
-Register with an email and a password of 12–256 characters containing uppercase, lowercase, a number and a symbol. Identity hashes passwords and locks accounts for 15 minutes after five failed sign-ins. Sessions use a Secure, HttpOnly, SameSite=Strict cookie with a sliding 30-minute lifetime. Only the theme preference is saved in local storage.
+The [OpenAPI document](https://localhost:7080/openapi/v1.json) is available in Development. Registration and login accept JSON with `email` and `password`. Use 12–256 characters with uppercase, lowercase, a number and a symbol. ASP.NET Core Identity hashes passwords and locks accounts for 15 minutes after five failed sign-ins.
 
-The `IdentityAndLinkOwnership` migration adds Identity tables, a nullable `ShortLinks.UserId` foreign key and an owner/date/ID index. Existing rows stay unassigned. They keep their codes, redirect rules and click history, and are excluded from all accounts. New links use the signed-in user's ID.
+Sessions use Secure, HttpOnly, SameSite=Strict cookies with a sliding 30-minute lifetime. Before a POST, PATCH or DELETE, fetch `/api/auth/csrf`, retain the cookies and send the returned `token` in the `X-CSRF-TOKEN` header. Fetch a fresh token when the session changes. The browser client handles this automatically.
 
-Before assigning any legacy links, back up the database, verify ownership independently and obtain explicit approval for a list of link IDs and their intended account IDs. Apply only that mapping in a transaction restricted to still-unassigned rows. Verify the affected count and click history before committing. Registration never claims links.
+| Method | Route | Result |
+| --- | --- | --- |
+| GET | `/health` | Process health |
+| GET | `/api/auth/csrf` | Anti-forgery token and cookie |
+| POST | `/api/auth/register` | 201 and a signed-in session |
+| POST | `/api/auth/login` | Account email and session cookie |
+| GET | `/api/auth/me` | Signed-in email |
+| POST | `/api/auth/logout` | 204 and cleared session |
+| POST | `/api/links` | 201 with metadata and a Location header |
+| GET | `/api/links` | Paginated links and total count |
+| GET, PATCH, DELETE | `/api/links/{id}` | Read, update or soft-delete a link |
+| GET | `/api/analytics/overview?days=7` | Daily totals and up to five top links |
+| GET | `/api/links/{id}/analytics?days=30` | Link details, lifetime count and daily clicks |
+| GET | `/{shortCode}` | Anonymous 302 redirect, 404 if unavailable or 410 if expired |
 
-## API
-
-The [OpenAPI document](https://localhost:7080/openapi/v1.json) is available in Development. Generated URLs use `PublicBaseUrl`, which must match the local API address.
-
-| Method | Path | Result |
-|---|---|---|
-| GET | `/health` | Process health without a database query |
-| GET | `/api/auth/csrf` | Anti-forgery request token and cookie |
-| POST | `/api/auth/register` | 201, signs in the new account |
-| POST | `/api/auth/login` | 200 with email, or 401 for invalid credentials or lockout |
-| GET | `/api/auth/me` | Signed-in email or 401 |
-| POST | `/api/auth/logout` | 204, clears the session cookie |
-| POST | `/api/links` | 201 with link metadata and a Location header |
-| GET | `/{shortCode}` | Non-cacheable 302, 404 for missing, disabled or deleted links, 410 for expired links |
-| GET | `/api/links` | Items, page, pageSize and totalCount |
-| GET | `/api/links/{id}` | Metadata, status and lifetime click count |
-| PATCH | `/api/links/{id}` | Updated metadata |
-| DELETE | `/api/links/{id}` | 204 after soft deletion |
-| GET | `/api/analytics/overview?days=7` | Daily counts, period total, today's clicks and up to five top links |
-| GET | `/api/links/{id}/analytics?days=30` | Daily and aggregate counts for one link plus its metadata |
-
-Send JSON with `email` and `password` for registration and login. Before each POST, PATCH or DELETE, fetch `/api/auth/csrf`, retain the cookies and send the returned `token` in the `X-CSRF-TOKEN` header. Invalid tokens return 403. All link and analytics APIs require a session (401). Requests for another account's IDs return 404.
-
-- **Create** requires an absolute HTTP(S) `originalUrl` without credentials (up to 2,048 characters). Optional fields are `title` (150 characters), `expiresAt` (future ISO 8601 timestamp with Z or an offset) and `customAlias` (3–30 ASCII letters, digits, hyphens or underscores). Reserved routes are case-insensitive. Invalid requests return 400, taken aliases 409 and five failed automatic allocation attempts 503.
-- **Edit** accepts `originalUrl`, `title`, `expiresAt` and `isActive`. Omitted fields stay unchanged. Null clears the title or expiration. Codes remain reserved after deletion.
-- **List** supports `?page=1&pageSize=10&search=guide&status=active&sortBy=clickCount&sortOrder=desc`. Pages start at 1. Size defaults to 10 (1–100). Search matches title, URL or code. Status accepts `active`, `disabled` or `expired`. Expiration takes precedence in lists. Sort by `createdAt` (default) or `clickCount`, in `asc` or `desc` (default) order. Higher IDs break ties.
-- **Analytics** covers 7 (default), 30 or 90 UTC calendar days through the current instant. Repeated and automated requests count. A failed click write can still redirect. Disabled and expired links retain history. Deleted links are excluded. SQL Server indexes support unique case-sensitive codes, creation ordering and global or per-link click date ranges.
-- **Rate limits** use independent per-IP windows of 60 seconds for login and registration combined (10), creation (10), management including analytics (60) and redirects (300). A 429 includes `Retry-After`. In-memory counters reset on restart.
+- **Create** requires an absolute HTTP(S) `originalUrl` without credentials (2,048 characters maximum). Optional fields are `title` (150 characters), `customAlias` (3–30 ASCII letters, digits, hyphens or underscores) and `expiresAt` (future ISO 8601 timestamp with an offset).
+- **Update** accepts `originalUrl`, `title`, `expiresAt` and `isActive`. Omitted fields stay unchanged. Null clears the title or expiration.
+- **List** accepts `page`, `pageSize` (1–100), `search`, `status` (active, disabled, expired), `sortBy` (createdAt, clickCount) and `sortOrder` (asc, desc).
+- **Access** requires a session for link management and analytics. Missing sessions return 401, invalid anti-forgery tokens 403, other owners' link IDs 404 and taken aliases 409.
+- **Limits** per IP per minute are 10 registration and login attempts combined, 10 creations, 60 management and analytics requests, and 300 redirects. A 429 includes `Retry-After`.
 
 ## Build and test
 
-Run in order after installation. The integration suite applies migrations to `localhost/Shortify_Tests` using Windows Authentication. Database tests roll back transactions. HTTP and browser tests clean up their own unique destinations and users. Keep the test database empty between runs and run the suites sequentially.
+Run these commands in order. The browser suite uses the Debug API and frontend build on HTTPS ports 7088 and 5178. It raises the management quota to 120 for repeated dashboard checks. Integration tests check throttling independently.
 
 ```powershell
 dotnet build backend/Shortify.slnx
@@ -98,4 +151,11 @@ npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend run test:e2e
 ```
 
-The browser script starts the Debug API on HTTPS loopback port 7088 and serves the frontend build on 5178. It uses the dedicated test database directly. Leave both ports free. The test process allows 120 management calls per minute for repeated dashboard loads. Integration tests verify throttling. The script checks sign-in, registration, logout, session expiry, account isolation, link management, redirects, analytics, error recovery, keyboard interaction and both themes at three widths. Set `$env:BROWSER_CHANNEL = 'chrome'` to use installed Chrome instead of Edge.
+Set `$env:BROWSER_CHANNEL = 'chrome'` before the last command to use Chrome instead of Edge. Run the suites sequentially. SQL tests use transactions or clean up their own synthetic accounts, links and events in `Shortify_Tests`.
+
+## Limitations
+
+- This setup is local only. The [deployment plan](docs/deployment.md) describes work required before public access.
+- Email verification, account recovery, external sign-in and two-factor authentication are unavailable.
+- Clicks include repeat visits and bots. A redirect can succeed if recording fails. Soft deletion retains the destination and history.
+- Rate counters are in memory and reset on restart. Shortify validates URL syntax without checking whether a destination is safe.
