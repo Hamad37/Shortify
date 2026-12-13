@@ -1,12 +1,12 @@
 # Shortify
 
-Shortify is a URL shortener in development. Phase 1 provides a working React-to-API connection. Link creation, storage and redirection are future work.
+Shortify is a URL shortener in development. Phase 2 adds a SQL Server schema and integration tests to the React and ASP.NET Core foundation. Link creation and redirects are future work.
 
 ## Architecture
 
 The backend is one ASP.NET Core 10 application. The API is the only executable. The BLL and DAL compile into libraries that ship with it. Splitting the code this way makes responsibilities clear without requiring network calls between layers.
 
-Direct project references follow **API → BLL → DAL**. Controllers handle HTTP and delegate business decisions to services. They never query a database. The API may reference the DAL later for dependency registration only. If that becomes necessary, update the architecture test to allow that specific reference.
+Direct project references follow **API → BLL → DAL**. The API entry point registers the DAL context through the transitive reference supplied by the BLL. Controllers handle HTTP and never query a database. Future business rules belong in BLL services.
 
 ```text
 backend/
@@ -17,13 +17,36 @@ backend/
     Shortify.DAL/               Entities, EF Core context, mappings and migrations
   tests/
     Shortify.UnitTests/         Layer dependency checks and future business rules
-    Shortify.IntegrationTests/  HTTP tests using WebApplicationFactory
+    Shortify.IntegrationTests/  HTTP tests and isolated SQL Server tests
 frontend/
   src/                          React and TypeScript connection status page
   vite.config.ts                React, Tailwind CSS and development proxy
 ```
 
-BLL and DAL are intentionally empty. Short code generation belongs in the BLL. PostgreSQL integration belongs in the DAL. No database or Docker setup is needed for Phase 1.
+## SQL Server setup
+
+Use a local default SQL Server instance with Windows Authentication. Reserve two database names exclusively for this project, `Shortify` and `Shortify_Tests`. Check the names are unused before first setup. If you lack creation permissions, ask the instance administrator to provision just these databases.
+
+Run these commands from the repository root in PowerShell on a fresh checkout. The connection examples use Windows identity and trust the local development certificate. Use a validated certificate outside local development. User Secrets keeps settings outside Git but does not encrypt them.
+
+```powershell
+dotnet tool restore
+dotnet restore backend/Shortify.slnx
+$api = 'backend/src/Shortify.API'
+dotnet user-secrets set 'ConnectionStrings:Shortify' 'Server=localhost;Database=Shortify;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
+dotnet user-secrets set 'ConnectionStrings:ShortifyTests' 'Server=localhost;Database=Shortify_Tests;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project $api
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet tool run dotnet-ef database update --project backend/src/Shortify.DAL --startup-project $api
+```
+
+EF Core creates the development database from the DAL migrations. The API does not apply migrations on startup. The test fixture applies the same migrations to the separate local test database and rolls back each test transaction on disposal.
+
+### Data model
+
+- Each short link can have many click events. A required foreign key prevents orphan clicks and blocks physical deletion of a link with click history.
+- A unique, case-sensitive short code index preserves the full Base62 alphabet. Deleted links keep their codes reserved. The creation date and ID index supports stable ordering.
+- Clicks contain only an ID, link ID and timestamp. Indexes support time ranges across all links and for a single link.
+- EF converts DateTimeOffset values to UTC datetime2 and restores a zero offset on read. SQL Server supplies UTC creation and click times by default. Any direct SQL writes must also use UTC.
 
 ## Run locally on Windows
 
@@ -66,4 +89,4 @@ The architecture tests inspect direct project references in the source checkout.
 
 ## Roadmap
 
-Next comes local PostgreSQL and EF Core setup, followed by shortening, redirects, management and basic click analytics. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+Next comes shortening and redirection, followed by management and basic click analytics. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.

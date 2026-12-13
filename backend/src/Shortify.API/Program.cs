@@ -1,7 +1,13 @@
+using Microsoft.EntityFrameworkCore;
+using Shortify.DAL;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Shortify")
+        ?? throw new InvalidOperationException("Configure ConnectionStrings:Shortify in User Secrets.")));
 
 var app = builder.Build();
 
