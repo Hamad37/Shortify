@@ -92,6 +92,10 @@ curl.exe -sS -D - -o NUL $link.shortUrl
 
 ## Manage links
 
+Open the [dashboard](http://127.0.0.1:5173/dashboard) to create, copy, edit, disable or delete links. Select a summary card to filter by status. The cards use the API's total count for each status across all pages, independent of the current search. Search, sorting and paging run on the server. Changing a link invalidates the cached list and totals.
+
+The editor preserves omitted fields. Clear the expiration to remove it, or enter a new local time. Deleting a link requires confirmation and keeps its code reserved.
+
 | Method | Path | Result |
 |---|---|---|
 | GET | `/api/links` | 200 with items, page, pageSize and totalCount |
@@ -135,4 +139,4 @@ Unit tests check layer dependencies, URL and alias rules, and generated code for
 
 ## Roadmap
 
-The Dashboard route is a placeholder until the link management UI is built. Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.
+Authentication and link ownership are required before public access. Browser and device analytics, account recovery, Docker and deployment are deferred until the core application is complete.

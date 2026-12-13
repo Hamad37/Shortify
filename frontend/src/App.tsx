@@ -1,13 +1,14 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router'
+import { DashboardPage } from './pages/DashboardPage'
 import { LayoutDashboard, Moon, Sun } from 'lucide-react'
 import { useTheme } from './hooks/useTheme'
 import { HomePage } from './pages/HomePage'
 
-function Notice({ dashboard = false }) {
+function Notice() {
   return (
     <main className="mx-auto max-w-lg px-6 py-32 text-center">
-      <h1 className="text-3xl font-bold">{dashboard ? 'Dashboard' : 'Page not found'}</h1>
-      <p className="my-5 text-muted">{dashboard ? 'Link management is coming soon.' : 'This page is unavailable.'}</p>
+      <h1 className="text-3xl font-bold">Page not found</h1>
+      <p className="my-5 text-muted">This page is unavailable.</p>
       <Link className="font-semibold text-accent hover:underline" to="/">Back to the shortener</Link>
     </main>
   )
@@ -24,9 +25,9 @@ export default function App() {
               <img src="/mark.svg" width="36" height="36" alt="" />Shortify
             </Link>
             <div className="flex items-center gap-4 sm:gap-6">
-              <Link to="/dashboard" className="flex items-center gap-2 text-sm font-medium hover:text-accent">
+              <NavLink to="/dashboard" className="flex items-center gap-2 text-sm font-medium hover:text-accent aria-[current=page]:text-accent">
                 <LayoutDashboard className="hidden sm:block" size={17} />Dashboard
-              </Link>
+              </NavLink>
               <span className="h-5 w-px bg-line" />
               <button className="-mx-2 rounded-full p-2 hover:bg-tint" onClick={toggle}
                 aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
@@ -37,7 +38,7 @@ export default function App() {
         </header>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/dashboard" element={<Notice dashboard />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="*" element={<Notice />} />
         </Routes>
       </div>

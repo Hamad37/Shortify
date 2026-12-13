@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, ChevronDown, Clipboard, Link2, LoaderCircle, SlidersHorizontal } from 'lucide-react'
 import { createLink } from '../api/links'
+import { useQueryClient } from '@tanstack/react-query'
 import { validateLink } from '../utils/validation'
 import { Field } from './Field'
 import { LinkResult } from './LinkResult'
 
-export function ShortenForm() {
+export function ShortenForm({ onCreated }: { onCreated?: () => void }) {
+  const client = useQueryClient()
   const [url, setUrl] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [errors, setErrors] = useState<ReturnType<typeof validateLink>>({})
@@ -56,6 +58,8 @@ export function ShortenForm() {
     try {
       const link = await createLink(request)
       setResult(link.shortUrl)
+      void client.invalidateQueries({ queryKey: ['links'] })
+      onCreated?.()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Unable to create a short link.')
     } finally {
